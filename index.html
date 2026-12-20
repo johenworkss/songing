@@ -36,6 +36,12 @@ button:focus-visible,input:focus-visible,.chips button:focus-visible{outline:3px
 .share{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin:8px 0 0}
 .ghost{min-height:44px;padding:0 16px;font-size:15px;background:rgba(255,255,255,.14);color:#fff}
 #copied{font-size:15px}
+.opts{display:flex;flex-wrap:wrap;gap:12px 16px;align-items:end;margin:4px 0 16px}
+.opts label{display:grid;gap:4px;font-size:14px;font-weight:600}
+select{font:600 16px Inter,sans-serif;min-height:44px;padding:0 12px;border:0;border-radius:10px;background:#fff;color:#0b1230}
+select:focus-visible,.check input:focus-visible{outline:3px solid var(--acc);outline-offset:3px}
+.opts .check{display:flex;align-items:center;gap:8px;min-height:44px;font-size:16px;cursor:pointer}
+.check input{width:22px;height:22px;accent-color:var(--acc);margin:0}
 svg{width:100%;height:auto;display:block;max-height:72vh}
 .ring{fill:rgba(255,255,255,.25)}
 .lab{fill:rgba(255,255,255,.55);font:600 13px Inter,sans-serif;text-anchor:middle;dominant-baseline:central}
@@ -67,7 +73,14 @@ svg{width:100%;height:auto;display:block;max-height:72vh}
       </form>
       <div class="chips" id="chips"></div>
       <p class="meta" id="meta"></p>
-      <p class="share"><button id="copy" type="button" class="ghost">Copy link to this song</button><span id="copied" role="status"></span></p>
+      <div class="opts">
+        <label>Instrument<select id="voice">
+          <option value="auto">The name's own</option><option value="box">Music box</option><option value="bells">Bells</option><option value="synth">Synth</option><option value="pad">Soft pad</option>
+        </select></label>
+        <label>Speed<select id="speed"><option value="1">Normal</option><option value="0.75">Slower</option><option value="0.5">Half speed</option></select></label>
+        <label class="check"><input type="checkbox" id="loop">Loop</label>
+      </div>
+      <p class="share"><button id="copy" type="button" class="ghost">Copy link to this song</button><button id="wav" type="button" class="ghost">Save as audio</button><span id="copied" role="status"></span></p>
     </div>
     <svg id="sig" viewBox="0 0 400 400" role="img" aria-label="Sigil for the name"></svg>
   </div>
@@ -135,36 +148,95 @@ function load(v){
   const h=song.name.replace(/ /g,"-");
   if(/^[a-z0-9-]+$/.test(h)&&location.hash!=="#"+h)history.replaceState(null,"","#"+h);
 }
-function stop(){timers.forEach(clearTimeout);timers=[];document.querySelectorAll(".note.now").forEach(e=>e.classList.remove("now"))}
-function play(){
-  if(!song||!song.notes.some(n=>!n.rest))return;
-  stop();
-  try{ctx=ctx||new (window.AudioContext||window.webkitAudioContext)();ctx.resume()}catch{ $("meta").textContent="Sound is blocked in this browser.";return}
-  const beat=60/song.bpm,t0=ctx.currentTime+.08,out=ctx.createGain();out.gain.value=.5;
-  const dl=ctx.createDelay(),fb=ctx.createGain(),lp=ctx.createBiquadFilter();
-  dl.delayTime.value=beat*.75;fb.gain.value=.28;lp.type="lowpass";lp.frequency.value=song.wave==="sine"?8000:2400;
-  lp.connect(out);lp.connect(dl);dl.connect(fb);fb.connect(dl);dl.connect(out);out.connect(ctx.destination);
-  const hz=m=>440*2**((m-69)/12);
-  const tone=(m,at,len,vol)=>{const o=ctx.createOscillator(),g=ctx.createGain();o.type=song.wave;o.frequency.value=hz(m);
-    g.gain.setValueAtTime(0,at);g.gain.linearRampToValueAtTime(vol,at+.015);g.gain.exponentialRampToValueAtTime(.001,at+len*1.6);
-    o.connect(g);g.connect(lp);o.start(at);o.stop(at+len*1.7)};
+// partials: [frequency ratio, gain, wave, detune cents]; decay is seconds (d) or a multiple of note length (dl)
+const VOICES={
+  box:{p:[[1,1,"sine"],[2,.3,"sine"],[4,.08,"sine"]],a:.005,d:1.2,lp:9000},
+  bells:{p:[[1,1,"sine"],[2.76,.35,"sine"],[5.4,.15,"sine"]],a:.003,d:2.6,lp:9000},
+  synth:{p:[[1,1,"sawtooth"],[1,.6,"sawtooth",8]],a:.01,dl:1.2,lp:1800},
+  pad:{p:[[1,1,"triangle"],[1,1,"triangle",7],[.5,.4,"sine"]],a:.15,dl:2.2,lp:3000}
+};
+const hz=m=>440*2**((m-69)/12);
+const settings=()=>({voice:$("voice").value,speed:+$("speed").value||1});
+// Schedules the whole song on any audio context (live or offline). Returns note cues and end time.
+function schedule(ac,dest,t0,{voice,speed}){
+  const v=VOICES[voice]||{p:[[1,1,song.wave]],a:.015,dl:1.6,lp:song.wave==="sine"?8000:2400};
+  const beat=60/song.bpm/speed,out=ac.createGain();out.gain.value=.9;
+  const dl=ac.createDelay(),fb=ac.createGain(),lp=ac.createBiquadFilter();
+  dl.delayTime.value=Math.min(beat*.75,1);fb.gain.value=.28;lp.type="lowpass";lp.frequency.value=v.lp;
+  lp.connect(out);lp.connect(dl);dl.connect(fb);fb.connect(dl);dl.connect(out);out.connect(dest);
+  const sum=v.p.reduce((s,q)=>s+q[1],0);
+  const tone=(m,at,len,vol,parts=v.p,a=v.a,dec=v.d??len*v.dl)=>{for(const[r,g0,type,cents=0]of parts){
+    const o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.value=hz(m)*r;o.detune.value=cents;
+    g.gain.setValueAtTime(0,at);g.gain.linearRampToValueAtTime(vol*g0/sum,at+a);g.gain.exponentialRampToValueAtTime(.001,at+a+dec);
+    o.connect(g);g.connect(lp);o.start(at);o.stop(at+a+dec+.05)}};
   // phrase, then phrase an octave up with a third under it, then land on the root
-  let t=t0;const glow=$("glow");
+  let t=t0;const cues=[];
   for(const pass of [0,1]){
     song.notes.forEach((n,k)=>{
       const len=n.beats*beat;
-      if(!n.rest){tone(n.midi+12*pass,t,len,.22);if(pass)tone(n.midi+8,t,len,.1);
-        const[x,y]=pt(n.i),ms=(t-ctx.currentTime)*1000;
-        timers.push(setTimeout(()=>{document.querySelectorAll(".note.now").forEach(e=>e.classList.remove("now"));$("n"+k)?.classList.add("now");glow.setAttribute("cx",x);glow.setAttribute("cy",y);glow.setAttribute("r",14)},ms))}
+      if(!n.rest){tone(n.midi+12*pass,t,len,.22);if(pass)tone(n.midi+8,t,len,.1);cues.push([t,k,n.i])}
       t+=len});
     t+=beat;
   }
-  tone(song.root,t,beat*4,.25);tone(song.root-12,t0,t-t0+beat*4,.06);
-  timers.push(setTimeout(()=>{document.querySelectorAll(".note.now").forEach(e=>e.classList.remove("now"));glow.setAttribute("r",0)},(t-ctx.currentTime+beat*2)*1000));
+  tone(song.root,t,beat*4,.25);
+  tone(song.root-12,t0,t-t0+beat*4,.06,[[1,1,"sine"]],.3,t-t0+beat*4);
+  return {out,cues,end:t+beat*4};
 }
-$("f").addEventListener("submit",e=>{e.preventDefault();load($("name").value);play()});
-$("name").addEventListener("input",e=>load(e.target.value));
+let live=null;
+const clearNow=()=>document.querySelectorAll(".note.now").forEach(e=>e.classList.remove("now"));
+function stop(){
+  timers.forEach(clearTimeout);timers=[];clearNow();
+  $("glow")?.setAttribute("r",0);
+  if(live){const o=live;o.gain.setTargetAtTime(0,ctx.currentTime,.03);setTimeout(()=>o.disconnect(),300);live=null}
+  $("play").textContent="Play";
+}
+function play(){
+  if(!song||!song.notes.some(n=>!n.rest))return;
+  stop();
+  try{ctx=ctx||new (window.AudioContext||window.webkitAudioContext)();ctx.resume()}catch{$("meta").textContent="Sound is blocked in this browser.";return}
+  const {out,cues,end}=schedule(ctx,ctx.destination,ctx.currentTime+.08,settings());
+  live=out;$("play").textContent="Stop";
+  const glow=$("glow"),ms=t=>(t-ctx.currentTime)*1000;
+  for(const[t,k,i]of cues){const[x,y]=pt(i);
+    timers.push(setTimeout(()=>{clearNow();$("n"+k)?.classList.add("now");glow.setAttribute("cx",x);glow.setAttribute("cy",y);glow.setAttribute("r",14)},ms(t)))}
+  // loop restarts as the final root note fades; otherwise reset once the tail is done
+  timers.push(setTimeout(()=>$("loop").checked&&play(),ms(end-.4)));
+  timers.push(setTimeout(()=>{clearNow();glow.setAttribute("r",0);timers=[];live=null;$("play").textContent="Play"},ms(end)));
+}
+function wavBlob(buf){
+  const ch=buf.numberOfChannels,len=buf.length,data=new DataView(new ArrayBuffer(44+len*ch*2)),w=(o,s)=>[...s].forEach((c,i)=>data.setUint8(o+i,c.charCodeAt(0)));
+  w(0,"RIFF");data.setUint32(4,36+len*ch*2,true);w(8,"WAVEfmt ");data.setUint32(16,16,true);data.setUint16(20,1,true);data.setUint16(22,ch,true);
+  data.setUint32(24,buf.sampleRate,true);data.setUint32(28,buf.sampleRate*ch*2,true);data.setUint16(32,ch*2,true);data.setUint16(34,16,true);w(36,"data");data.setUint32(40,len*ch*2,true);
+  const chans=[...Array(ch)].map((_,c)=>buf.getChannelData(c));
+  for(let i=0,o=44;i<len;i++)for(let c=0;c<ch;c++,o+=2){const s=Math.max(-1,Math.min(1,chans[c][i]));data.setInt16(o,s<0?s*0x8000:s*0x7fff,true)}
+  return new Blob([data],{type:"audio/wav"});
+}
+async function saveWav(){
+  if(!song||!song.notes.some(n=>!n.rest))return;
+  const b=$("wav"),msg=$("copied");b.disabled=true;b.textContent="Making audio…";msg.textContent="";
+  try{
+    const sr=44100,OAC=window.OfflineAudioContext||window.webkitOfflineAudioContext;
+    // measure length with a throwaway pass, then render with 2 s for the echo tail
+    const probe=new OAC(1,sr,sr),{end}=schedule(probe,probe.destination,.05,settings());
+    const off=new OAC(2,Math.ceil(sr*(end+2)),sr);schedule(off,off.destination,.05,settings());
+    const url=URL.createObjectURL(wavBlob(await off.startRendering()));
+    const a=document.createElement("a");a.href=url;a.download=`name-song-${song.name.replace(/[^\p{L}\p{N}]+/gu,"-")||"song"}.wav`;
+    document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000);
+    msg.textContent="Saved.";
+  }catch{msg.textContent="This browser can't save audio."}
+  b.disabled=false;b.textContent="Save as audio";
+}
+$("f").addEventListener("submit",e=>{e.preventDefault();if(live&&song.name===$("name").value.trim().toLowerCase().replace(/\s+/g," "))return stop();load($("name").value);play()});
+$("name").addEventListener("input",e=>{stop();load(e.target.value)});
 $("chips").addEventListener("click",e=>{const n=e.target.dataset?.n;if(!n)return;$("name").value=n;load(n);play()});
+$("wav").addEventListener("click",saveWav);
+// remember instrument, speed and loop for this visitor; storage may be blocked
+const KEY="namesong-opts",ids=["voice","speed","loop"];
+try{const o=JSON.parse(localStorage.getItem(KEY)||"{}");ids.forEach(i=>{if(i in o)$(i)[i==="loop"?"checked":"value"]=o[i]})}catch{}
+ids.forEach(i=>$(i).addEventListener("change",()=>{
+  try{localStorage.setItem(KEY,JSON.stringify(Object.fromEntries(ids.map(j=>[j,j==="loop"?$(j).checked:$(j).value]))))}catch{}
+  if(i!=="loop"&&live)play();
+}));
 const fromHash=()=>decodeURIComponent(location.hash.slice(1)).replace(/-/g," ").replace(/\b\p{L}/gu,c=>c.toUpperCase());
 $("copy").addEventListener("click",async()=>{
   const url=location.href,msg=$("copied");
