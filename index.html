@@ -123,7 +123,7 @@ function compose(raw){
 }
 // --- page ---
 const $=id=>document.getElementById(id);
-const SAMPLES=["Ada","Kai","Marguerite","Otis","Noor"];
+const SAMPLES=["Johen","Rona","Odiza"];
 $("chips").innerHTML=SAMPLES.map(s=>`<button type="button" data-n="${s}">${s}</button>`).join("");
 const NS="http://www.w3.org/2000/svg",C=200,R=160;
 const pt=i=>{const a=i/26*2*Math.PI-Math.PI/2;return [C+R*Math.cos(a),C+R*Math.sin(a)]};
@@ -243,7 +243,7 @@ $("copy").addEventListener("click",async()=>{
   try{if(navigator.share&&matchMedia("(pointer:coarse)").matches)await navigator.share({title:"Name song",url});else{await navigator.clipboard.writeText(url);msg.textContent="Link copied."}}
   catch(err){if(err.name!=="AbortError")msg.textContent=url}
 });
-const start=fromHash()||"Ada";$("name").value=start;load(start);
+const start=fromHash()||"Johen";$("name").value=start;load(start);
 addEventListener("hashchange",()=>{const v=fromHash();if(v&&v.toLowerCase()!==song.name){$("name").value=v;load(v)}});
 }
 </script>

@@ -9,7 +9,7 @@ Every name has a melody hiding in it. Type a name and the page plays a short son
 3. Pick an **Instrument**: the name's own sound, Music box, Bells, Synth or Soft pad.
 4. Pick a **Speed**: Normal, Slower or Half speed. Slower speeds help if you want to hum along.
 5. Tick **Loop** to keep the song playing until you press Stop.
-6. Press **Copy link to this song** to share it. The link opens straight to that name, for example `…/#marguerite`. On phones this opens the share menu.
+6. Press **Copy link to this song** to share it. The link opens straight to that name, for example `…/#johen`. On phones this opens the share menu.
 7. Press **Save as audio** to download the song as a `.wav` file, with the instrument and speed you picked.
 
 Your instrument, speed and loop choices are remembered in your browser.
