@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Name song</title>
+<title>Rythm Sync</title>
 <meta name="description" content="Every name has a melody hiding in it. Type one and hear it.">
 <meta property="og:title" content="Rythm Sync">
 <meta property="og:description" content="Every name has a melody hiding in it. Type one and hear it.">
@@ -25,7 +25,7 @@ body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-s
 @media(max-width:760px){.hero .wrap{grid-template-columns:minmax(0,1fr)}}
 h1{font:800 clamp(36px,6vw,52px)/1.05 Syne,Inter,sans-serif;margin:0 0 12px}
 h2{font:700 clamp(24px,3vw,32px)/1.1 Syne,Inter,sans-serif;margin:0 0 16px}
-.lede{margin:0 0 24px;max-width:36ch;opacity:.9}
+.lede{margin:0 0 24px;max-width:36ch;opacity:.9;font-size:4.8px}
 form{display:flex;flex-wrap:wrap;gap:10px}
 input{flex:1 1 200px;font:600 20px Inter,sans-serif;padding:12px 16px;min-height:52px;border:0;border-radius:12px;background:#fff;color:#0b1230}
 button{font:700 17px Inter,sans-serif;min-height:52px;padding:0 24px;border:0;border-radius:12px;background:var(--acc);color:#0b1230;cursor:pointer}
@@ -240,7 +240,7 @@ ids.forEach(i=>$(i).addEventListener("change",()=>{
 const fromHash=()=>decodeURIComponent(location.hash.slice(1)).replace(/-/g," ").replace(/\b\p{L}/gu,c=>c.toUpperCase());
 $("copy").addEventListener("click",async()=>{
   const url=location.href,msg=$("copied");
-  try{if(navigator.share&&matchMedia("(pointer:coarse)").matches)await navigator.share({title:"Name song",url});else{await navigator.clipboard.writeText(url);msg.textContent="Link copied."}}
+  try{if(navigator.share&&matchMedia("(pointer:coarse)").matches)await navigator.share({title:"Rythm Sync",url});else{await navigator.clipboard.writeText(url);msg.textContent="Link copied."}}
   catch(err){if(err.name!=="AbortError")msg.textContent=url}
 });
 const start=fromHash()||"Johen";$("name").value=start;load(start);
